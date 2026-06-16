@@ -1,0 +1,551 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String
+  price       Float
+  imageUrl    String
+  category    String
+  tags        String // JSON文字列として保存
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // リレーション
+  matchingHistories MatchingHistory[]
+  reviews         Review[]
+}
+
+model MatchingHistory {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  userId    String
+  action    String // "like" or "dislike"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([productId])
+}
+
+model Character {
+  id              String   @id @default(cuid())
+  userId          String
+  name            String
+  mainClassId     String
+  level           Int      @default(1)
+  experience      Int      @default(0)
+  subClassSlots   String // JSON文字列として保存
+  prestigeClassId String?
+  active          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mainClass     CoreClass      @relation(fields: [mainClassId], references: [id])
+  prestigeClass PrestigeClass? @relation(fields: [prestigeClassId], references: [id])
+
+  // リレーション
+  inventoryItems         InventoryItem[]
+  equippedItems          EquippedItem[]
+  learnedPrestigeClasses LearnedPrestigeClass[]
+  proficiencies          CharacterProficiency[]
+  effectHistory          effectHistory[]
+
+  @@index([userId])
+  @@index([mainClassId])
+  @@index([prestigeClassId])
+
+  matchingBonus      Float   @default(0)
+  questBonus         Float   @default(0)
+  statBonus          Float   @default(0)
+  matchingBonusExpiresAt DateTime?
+  questBonusExpiresAt    DateTime?
+  statBonusExpiresAt     DateTime?
+  hp                 Int     @default(100)
+  coins              Int     @default(0)
+}
+
+model CoreClass {
+  id              String          @id
+  name            String
+  description     String
+  targetCategory  String
+  characters      Character[]
+  prestigeClasses PrestigeClass[]
+}
+
+model PrestigeClass {
+  id           String                 @id
+  name         String
+  description  String
+  requirements String
+  bonuses      String
+  characters   Character[]
+  coreClasses  CoreClass[]
+  learnedBy    LearnedPrestigeClass[]
+}
+
+model LearnedPrestigeClass {
+  characterId     String
+  prestigeClassId String
+  learnedAt       DateTime @default(now())
+
+  character     Character     @relation(fields: [characterId], references: [id])
+  prestigeClass PrestigeClass @relation(fields: [prestigeClassId], references: [id])
+
+  @@id([characterId, prestigeClassId])
+}
+
+model Proficiency {
+  id                String   @id @default(cuid())
+  type              String   @unique
+  name              String
+  description       String
+  maxLevel          Int      @default(10)
+  experiencePerLevel Int     @default(100)
+  bonusData         String   // JSON文字列として保存
+  characters        CharacterProficiency[]
+  proficiencyBonuses ProficiencyBonus[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model ProficiencyBonus {
+  id                String   @id @default(cuid())
+  proficiencyId     String       @unique
+  proficiency       Proficiency  @relation(fields: [proficiencyId], references: [id])
+  matchingAccuracy  Float        @default(0)
+  questRewards      Float        @default(0)
+  experienceGain    Float        @default(0)
+}
+
+model CharacterProficiency {
+  id            String   @id @default(cuid())
+  characterId   String
+  proficiencyId String
+  level         Int      @default(0)
+  experience    Int      @default(0)
+  character     Character @relation(fields: [characterId], references: [id])
+  proficiency   Proficiency @relation(fields: [proficiencyId], references: [id])
+
+  @@unique([characterId, proficiencyId])
+}
+
+model Item {
+  id            String   @id @default(cuid())
+  name          String
+  description   String
+  type          String
+  rarity        String
+  effects       String
+  stackable     Boolean
+  maxStack      Int?
+  sellPrice     Int
+  buyPrice      Int?
+  requiredLevel Int?
+  iconUrl       String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  version       Int      @default(1)
+  metadata     String?  // JSON文字列として保存
+
+  // リレーション
+  inventoryItems InventoryItem[]
+  equippedItems  EquippedItem[]
+  shopItems      ShopItem[]
+  offeredItems   ExchangeOffer[]    @relation("OfferedItem")
+  requestedItems ExchangeOffer[]    @relation("RequestedItem")
+  auctionItems   AuctionItem[]
+  recipeResults  SynthesisRecipe[]  @relation("RecipeResult")
+  attemptResults SynthesisAttempt[] @relation("AttemptResult")
+}
+
+model InventoryItem {
+  id              String                 @id @default(cuid())
+  itemId          String
+  item            Item                   @relation(fields: [itemId], references: [id])
+  characterId     String
+  character       Character              @relation(fields: [characterId], references: [id])
+  quantity        Int
+  lastUpdatedAt   DateTime               @updatedAt
+  transactions    InventoryTransaction[]
+  alerts          InventoryAlert[]
+  createdAt       DateTime               @default(now())
+  minQuantity    Int      @default(0)
+  maxQuantity    Int      @default(999)
+  status         String   @default("active")
+  lastRestockedAt DateTime @default(now())
+
+  @@index([itemId])
+  @@index([characterId])
+  @@unique([characterId, itemId], name: "characterId_itemId")
+  
+}
+
+model InventoryAlert {
+  id            String        @id @default(cuid())
+  inventoryItem InventoryItem @relation(fields: [itemId], references: [id])
+  itemId        String
+  type          String
+  message       String
+  severity      String
+  isRead        Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+
+  @@index([itemId])
+}
+
+model InventoryTransaction {
+  id               String        @id @default(cuid())
+  inventoryItem    InventoryItem @relation(fields: [itemId], references: [id])
+  itemId           String
+  type             String
+  quantity         Int
+  previousQuantity Int
+  newQuantity      Int
+  reason           String?
+  performedBy      String
+  createdAt        DateTime      @default(now())
+
+  @@index([itemId])
+}
+
+model EquippedItem {
+  id          String   @id @default(cuid())
+  characterId String
+  itemId      String
+  slot        String // 装備スロット（例: 'main', 'sub', 'accessory'）
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // リレーション
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, slot])
+}
+
+model Shop {
+  id          String          @id @default(cuid())
+  type        String // normal, rare, exchange, auction
+  name        String
+  description String
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  expiresAt   DateTime?
+  items       ShopItem[]
+  offers      ExchangeOffer[]
+  auctions    AuctionItem[]
+  updates     ShopUpdate[]
+}
+
+model ShopItem {
+  id        String    @id @default(cuid())
+  shopId    String
+  shop      Shop      @relation(fields: [shopId], references: [id])
+  itemId    String
+  item      Item      @relation(fields: [itemId], references: [id])
+  price     Int
+  quantity  Int
+  sellerId  String?
+  seller    User?     @relation("ShopItemSeller", fields: [sellerId], references: [id])
+  createdAt DateTime  @default(now())
+  expiresAt DateTime?
+}
+
+model ExchangeOffer {
+  id                String    @id @default(cuid())
+  shopId            String
+  shop              Shop      @relation(fields: [shopId], references: [id])
+  offeredItemId     String
+  offeredItem       Item      @relation("OfferedItem", fields: [offeredItemId], references: [id])
+  requestedItemId   String
+  requestedItem     Item      @relation("RequestedItem", fields: [requestedItemId], references: [id])
+  offeredQuantity   Int
+  requestedQuantity Int
+  sellerId          String
+  seller            User      @relation("ExchangeOfferSeller", fields: [sellerId], references: [id])
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime?
+}
+
+model AuctionItem {
+  id              String       @id @default(cuid())
+  shopId          String
+  shop            Shop         @relation(fields: [shopId], references: [id])
+  itemId          String
+  item            Item         @relation(fields: [itemId], references: [id])
+  quantity        Int
+  startingPrice   Int
+  currentPrice    Int
+  minimumBid      Int
+  sellerId        String
+  seller          User         @relation("AuctionItemSeller", fields: [sellerId], references: [id])
+  highestBidderId String?
+  highestBidder   User?        @relation("HighestBidder", fields: [highestBidderId], references: [id])
+  bids            AuctionBid[]
+  createdAt       DateTime     @default(now())
+  expiresAt       DateTime?
+
+  @@index([shopId])
+  @@index([itemId])
+  @@index([sellerId])
+  @@index([highestBidderId])
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // リレーション
+  characters         Character[]
+  shopItems          ShopItem[]          @relation("ShopItemSeller")
+  exchangeOffers     ExchangeOffer[]     @relation("ExchangeOfferSeller")
+  auctionItems       AuctionItem[]       @relation("AuctionItemSeller")
+  bids               AuctionBid[]        @relation("AuctionBidBidder")
+  highestBids        AuctionItem[]       @relation("HighestBidder")
+  synthesisAttempts  SynthesisAttempt[]
+  effectCombinations EffectCombination[]
+  recipeGenerations  RecipeGeneration[]
+  recipeEvaluations  RecipeEvaluation[]
+  effectHistory      effectHistory[]
+  reviews            Review[]
+}
+
+// 合成レシピ
+model SynthesisRecipe {
+  id               String   @id @default(cuid())
+  name             String
+  description      String
+  requiredItems    String // JSON文字列として保存
+  resultItemId     String
+  resultItem       Item     @relation("RecipeResult", fields: [resultItemId], references: [id])
+  successRate      Float
+  transformRate    Float
+  transformItemIds String // JSON文字列として保存
+  requiredLevel    Int
+
+  complexity       Int      @default(0)
+  uniqueness       Int      @default(0)
+  balance          Int      @default(0)
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // リレーション
+  attempts    SynthesisAttempt[]
+  evaluations RecipeEvaluation[]
+}
+
+// 合成試行
+model SynthesisAttempt {
+  id            String   @id @default(cuid())
+  userId        String
+  recipeId      String
+  result        String // 'success' | 'failure' | 'rank_up' | 'rank_down' | 'transform'
+  resultItemId  String?
+  consumedItems String // { itemId: string, quantity: number }[]
+  timestamp     DateTime @default(now())
+
+  // リレーション
+  user       User            @relation(fields: [userId], references: [id])
+  recipe     SynthesisRecipe @relation(fields: [recipeId], references: [id])
+  resultItem Item?           @relation("AttemptResult", fields: [resultItemId], references: [id])
+}
+
+// 効果の組み合わせ
+model EffectCombination {
+  id                       String   @id @default(cuid())
+  userId                   String
+  effect1Type              String
+  effect1Value             Float
+  effect1Duration          Int
+  effect1Target            String
+  effect2Type              String
+  effect2Value             Float
+  effect2Duration          Int
+  effect2Target            String
+  compatibility            String
+  multiplier               Float
+  durationModifier         Float
+  specialEffectType        String?
+  specialEffectDescription String?
+  specialEffectProbability Float?
+  createdAt                DateTime @default(now())
+
+  // リレーション
+  user User @relation(fields: [userId], references: [id])
+}
+
+model RecipeGeneration {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  strategy   String
+  config     String
+  complexity Int
+  uniqueness Int
+  balance    Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model RecipeEvaluation {
+  id           String          @id @default(cuid())
+  recipeId     String
+  recipe       SynthesisRecipe @relation(fields: [recipeId], references: [id])
+  userId       String
+  user         User            @relation(fields: [userId], references: [id])
+  criteria     String
+  overallScore Float
+  comments     String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([recipeId])
+  @@index([userId])
+}
+
+model ShopUpdate {
+  id           String   @id @default(cuid())
+  shopId       String
+  config       String
+  lastUpdate   DateTime @default(now())
+  nextUpdate   DateTime
+  updatedItems String
+  shop         Shop     @relation(fields: [shopId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([shopId])
+}
+
+model AuctionBid {
+  id            String      @id @default(cuid())
+  auctionItemId String
+  auctionItem   AuctionItem @relation(fields: [auctionItemId], references: [id])
+  bidderId      String
+  bidder        User        @relation("AuctionBidBidder", fields: [bidderId], references: [id])
+  amount        Int
+  createdAt     DateTime    @default(now())
+
+  @@index([auctionItemId])
+  @@index([bidderId])
+}
+
+model effectHistory {
+  id                String   @id @default(cuid())
+  characterId       String
+  userId            String
+  effectId          String   // EffectのIDを保存
+
+  // --- EffectInstanceで定義されているフィールドを追加 ---
+  source            String
+  startTime         DateTime
+  endTime           DateTime
+  remainingDuration Int
+  remainingCooldown Int
+  stacks            Int      @default(1)
+  maxStacks         Int      @default(1)
+  isActive          Boolean  @default(true)
+  isPermanent       Boolean
+  isHidden          Boolean
+  isRemovable       Boolean
+  isDispellable     Boolean
+  isRefreshable     Boolean
+  isStackable       Boolean
+  isUnique          Boolean
+  isBound           Boolean
+  isLocked          Boolean
+  isExpired         Boolean  @default(false)
+  isEnabled         Boolean
+  isVisible         Boolean
+  isDeleted         Boolean  @default(false)
+  version           Int
+  metadata          String     // 文字列ではなくJson型で複雑なデータを保存
+
+  // --- 作成・更新日時 ---
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // --- リレーション ---
+  user              User     @relation(fields: [userId], references: [id])
+  character         Character @relation(fields: [characterId], references: [id])
+
+  // --- インデックスとユニーク制約 ---
+  @@unique([characterId, effectId])
+  @@index([userId])
+  @@index([isActive])
+}
+
+model Review {
+  id            String    @id @default(cuid())
+  userId        String
+  productId     String
+  rating        Int
+  content       String
+  images        ReviewImage[]
+  helpfulCount  Int       @default(0)
+  unhelpfulCount Int      @default(0)
+  reports       ReviewReport[]
+  replies       ReviewReply[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id])
+  product       Product   @relation(fields: [productId], references: [id])
+
+  @@index([productId])
+  @@index([userId])
+}
+
+model ReviewImage {
+  id          String   @id @default(cuid())
+  reviewId    String
+  url         String
+  description String?
+  createdAt   DateTime @default(now())
+  review      Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId])
+}
+
+model ReviewReport {
+  id        String   @id @default(cuid())
+  reviewId  String
+  reason    String
+  createdAt DateTime @default(now())
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId])
+}
+
+model ReviewReply {
+  id        String   @id @default(cuid())
+  reviewId  String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId])
+}
